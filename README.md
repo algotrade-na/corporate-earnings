@@ -1,8 +1,3 @@
-
-
-> [!IMPORTANT]
-> **Corporate Earnings** is no longer actively maintained. Due to breaking changes in browser APIs and financial data structures, this extension may experience significant lag or data inaccuracies.
-
 ## EarningSpike — the rebuild
 
 I rebuilt this from scratch as a full research tool for active traders. 
