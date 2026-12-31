@@ -262,20 +262,20 @@ function renderSvgBarChart(items, isCurrency = false) {
     const maxVal = Math.max(Math.max(...validVals), 0);
     const minVal = Math.min(Math.min(...validVals), 0);
 
-    const svgW = 280;
-    const svgH = 130;
-    const padTop = 22;
-    const padBottom = 28;
+    const svgW = 440;
+    const svgH = 148;
+    const padTop = 24;
+    const padBottom = 32;
     const chartH = svgH - padTop - padBottom;
 
     const valRange = (maxVal - minVal) > 0 ? (maxVal - minVal) : 1.0;
     const zeroY = padTop + (maxVal / valRange) * chartH;
 
     const n = items.length;
-    const barWidth = Math.max(Math.min(svgW / (n * 1.6), 24), 10);
+    const barWidth = Math.max(Math.min(svgW / (n * 1.7), 34), 14);
     const step = svgW / n;
 
-    let svg = `<svg viewBox="0 0 ${svgW} ${svgH}" width="100%" height="100%" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">`;
+    let svg = `<svg viewBox="0 0 ${svgW} ${svgH}" width="100%" height="100%" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">`;
     svg += `<line x1="0" y1="${zeroY.toFixed(1)}" x2="${svgW}" y2="${zeroY.toFixed(1)}" stroke="rgba(255,255,255,0.12)" stroke-width="1"/>`;
 
     for (let i = 0; i < n; i++) {
@@ -298,16 +298,16 @@ function renderSvgBarChart(items, isCurrency = false) {
         if (val >= 0) {
             by = zeroY - barH;
             fill = "#38bdf8";
-            ty = by - 4;
+            ty = by - 5;
         } else {
             by = zeroY;
             fill = "#f43f5e";
-            ty = by + barH + 11;
+            ty = by + barH + 12;
         }
 
-        svg += `<rect x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${barWidth.toFixed(1)}" height="${barH.toFixed(1)}" rx="2" fill="${fill}" opacity="0.9"/>`;
-        svg += `<text x="${cx.toFixed(1)}" y="${ty.toFixed(1)}" text-anchor="middle" fill="#e2e8f0" font-size="9" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-weight="600">${display}</text>`;
-        svg += `<text x="${cx.toFixed(1)}" y="${svgH - 6}" text-anchor="middle" fill="#64748b" font-size="8.5" font-family="-apple-system, BlinkMacSystemFont, sans-serif" transform="rotate(-35, ${cx.toFixed(1)}, ${svgH - 6})">${lbl}</text>`;
+        svg += `<rect x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${barWidth.toFixed(1)}" height="${barH.toFixed(1)}" rx="3" fill="${fill}" opacity="0.9"/>`;
+        svg += `<text x="${cx.toFixed(1)}" y="${ty.toFixed(1)}" text-anchor="middle" fill="#e2e8f0" font-size="11" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-weight="600">${display}</text>`;
+        svg += `<text x="${cx.toFixed(1)}" y="${svgH - 8}" text-anchor="middle" fill="#64748b" font-size="10" font-family="-apple-system, BlinkMacSystemFont, sans-serif" transform="rotate(-25, ${cx.toFixed(1)}, ${svgH - 8})">${lbl}</text>`;
     }
 
     svg += '</svg>';
@@ -645,6 +645,7 @@ function displayEarnings(isContains, dsToUse = pageDs) {
     } else {
         pushEarningsData();
         pushFundamentalsData();
+        hideNativeContent();
     }
 }
 
@@ -1160,7 +1161,18 @@ const extractNews = (html) => {
                 } else
                     result.date = cellNode.innerHTML.trim().replace(/\&nbsp;/g, "");
             }
-            news.push(result);
+            const hrefLower = (result.linkHref || "").toLowerCase();
+            const isAdRow =
+                !result.linkHref ||
+                !result.linkText ||
+                hrefLower.includes("doubleclick") ||
+                hrefLower.includes("googlesyndication") ||
+                hrefLower.includes("adclick") ||
+                hrefLower.includes("sponsored") ||
+                hrefLower.includes("finviz.com/elite");
+            if (!isAdRow) {
+                news.push(result);
+            }
         }
     } catch (e) {
         console.warn("extractNews error", e);

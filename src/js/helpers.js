@@ -4,16 +4,103 @@ function logWarn(msg, err) {
     }
 }
 
+function isExtensionElement(node) {
+    if (!node) return false;
+    const tag = node.tagName ? node.tagName.toUpperCase() : "";
+    if (tag === "HTML" || tag === "HEAD" || tag === "BODY") return true;
+    return (
+        node.id === "ht-root-container" ||
+        node.id === "ht-waiting" ||
+        node.id === "ht-msg-noearnings"
+    );
+}
+
+function neutralizeNativeNode(node) {
+    if (!node || node.nodeType !== 1 || isExtensionElement(node)) return;
+    try {
+        if (node.style && node.style.setProperty) {
+            node.style.setProperty("display", "none", "important");
+            node.style.setProperty("visibility", "hidden", "important");
+        } else {
+            hide(node);
+        }
+        // Stop background video/audio ads and remove ad iframes inside hidden host elements
+        if (node.tagName === "IFRAME") {
+            node.src = "about:blank";
+            node.remove();
+            return;
+        }
+        if (node.tagName === "VIDEO" || node.tagName === "AUDIO") {
+            try { node.pause(); } catch (e) {}
+            node.muted = true;
+            node.remove();
+            return;
+        }
+        if (node.querySelectorAll) {
+            node.querySelectorAll("iframe, video, audio").forEach((el) => {
+                try {
+                    if (el.tagName === "VIDEO" || el.tagName === "AUDIO") {
+                        el.pause();
+                        el.muted = true;
+                    } else if (el.tagName === "IFRAME") {
+                        el.src = "about:blank";
+                    }
+                    el.remove();
+                } catch (e) {}
+            });
+        }
+    } catch (e) {
+        hide(node);
+    }
+}
+
 function hideNativeContent() {
     try {
-        const root = document.getElementById("ht-root-container");
-        const waiting = document.getElementById("ht-waiting");
+        if (document.documentElement && document.documentElement.classList) {
+            document.documentElement.classList.add("ht-clean-page");
+        }
+        if (document.body && document.body.classList) {
+            document.body.classList.add("ht-clean-page");
+        }
         if (document.body && document.body.children) {
             Array.from(document.body.children).forEach((child) => {
-                if (child !== root && child !== waiting && child.id !== "ht-msg-noearnings") {
-                    hide(child);
+                if (!isExtensionElement(child)) {
+                    neutralizeNativeNode(child);
                 }
             });
+        }
+        // Keep host-page ads, popups, and sticky video players suppressed if injected dynamically
+        if (typeof MutationObserver !== "undefined" && typeof window !== "undefined" && !window.__htCleanObserver && document.body) {
+            window.__htCleanObserver = new MutationObserver((mutations) => {
+                for (const m of mutations) {
+                    if (m.type === "childList" && m.addedNodes) {
+                        m.addedNodes.forEach((node) => {
+                            if (node.nodeType === 1 && !isExtensionElement(node)) {
+                                neutralizeNativeNode(node);
+                            }
+                        });
+                    } else if (m.type === "attributes") {
+                        if (document.documentElement && document.documentElement.classList && !document.documentElement.classList.contains("ht-clean-page")) {
+                            document.documentElement.classList.add("ht-clean-page");
+                        }
+                        if (document.body && document.body.classList && !document.body.classList.contains("ht-clean-page")) {
+                            document.body.classList.add("ht-clean-page");
+                        }
+                    }
+                }
+            });
+            window.__htCleanObserver.observe(document.body, {
+                childList: true,
+                attributes: true,
+                attributeFilter: ["class", "style"],
+            });
+            if (document.documentElement) {
+                window.__htCleanObserver.observe(document.documentElement, {
+                    childList: true,
+                    attributes: true,
+                    attributeFilter: ["class", "style"],
+                });
+            }
         }
     } catch (e) {
         logWarn("hideNativeContent error", e);

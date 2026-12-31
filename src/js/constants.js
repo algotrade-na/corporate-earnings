@@ -65,6 +65,66 @@ const FIREFOX_PREFIX_REGEX = /moz-extension:\/\/((\w{4,12}-?)){5}\//;
 
 const CSS = (showChart = true, show_earnings_surprise = false) => `
 <style>
+    /* Immediately suppress third-party host-site ads (Seeking Alpha, Zacks, Yahoo Finance) */
+    ins.adsbygoogle,
+    iframe[src*="doubleclick"],
+    iframe[src*="googlesyndication"],
+    iframe[src*="googleadservices"],
+    iframe[src*="adnxs"],
+    iframe[src*="taboola"],
+    iframe[src*="outbrain"],
+    iframe[src*="connatix"],
+    iframe[src*="primis"],
+    iframe[src*="rubiconproject"],
+    iframe[src*="pubmatic"],
+    iframe[src*="amazon-adsystem"],
+    div[id^="google_ads"],
+    div[id*="div-gpt-ad"],
+    div[id*="taboola"],
+    div[id*="outbrain"],
+    div[id*="ad_wrapper"],
+    div[id*="ad-wrapper"],
+    div[class*="ad-container"],
+    div[class*="ad_container"],
+    div[class*="sponsored-ad"],
+    [data-ad],
+    [data-ad-slot],
+    [data-google-query-id] {
+        display: none !important;
+        visibility: hidden !important;
+        height: 0 !important;
+        max-height: 0 !important;
+        overflow: hidden !important;
+        pointer-events: none !important;
+    }
+
+    /* Full host-page isolation once extension dashboard is active */
+    html.ht-clean-page,
+    body.ht-clean-page {
+        background: #080b11 !important;
+        background-color: #080b11 !important;
+        margin: 0 !important;
+        padding: 12px !important;
+        min-height: 100vh !important;
+        overflow-x: hidden !important;
+        overflow-y: auto !important;
+    }
+    body.ht-clean-page > *:not(#ht-root-container):not(#ht-waiting):not(#ht-msg-noearnings),
+    html.ht-clean-page > *:not(head):not(body) {
+        display: none !important;
+        visibility: hidden !important;
+        opacity: 0 !important;
+        pointer-events: none !important;
+        width: 0 !important;
+        height: 0 !important;
+        max-height: 0 !important;
+        overflow: hidden !important;
+        position: fixed !important;
+        left: -99999px !important;
+        top: -99999px !important;
+        z-index: -99999 !important;
+    }
+
     #ht-msg-noearnings, #ht-waiting {
        font-size: 14px;
        font-style: normal;
@@ -125,20 +185,12 @@ const CSS = (showChart = true, show_earnings_surprise = false) => `
         box-sizing: border-box;
     }
     
-    /* TOP SECTION: Overview Grid (Image 1) */
-    #ht-overview-grid {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 16px;
-        align-items: stretch;
-        width: 100%;
-    }
-    
-    /* Profile Card (Left) */
+    /* TOP SECTION: Full-width Company Profile & Core Metrics */
     #ht-profile-card {
         display: flex;
         flex-direction: column;
         gap: 12px;
+        width: 100%;
     }
     #ht-profile-title-row {
         display: flex;
@@ -361,7 +413,7 @@ const CSS = (showChart = true, show_earnings_surprise = false) => `
     }
     
     #ht-news-cell, #ht-insiders-cell, #ht-institutions-cell {
-        max-height: 250px;
+        max-height: 360px;
         overflow-y: auto;
     }
     #ht-news-table, #ht-insiders-table {
@@ -404,18 +456,21 @@ const CSS = (showChart = true, show_earnings_surprise = false) => `
     .ht-inst-row span { color: var(--text-muted); }
     .ht-inst-row b { color: var(--text-color); font-weight: 600; }
     
-    /* MAIN 2-COLUMN SECTION: Earnings on Left, TradingView on Right (Image 0) */
-    #ht-main-grid {
+    /* EARNINGS TABLES ROW: Directly below Stock Description & Key Metrics */
+    #ht-earnings-tables-grid {
         display: grid;
-        grid-template-columns: 44% 56%;
-        gap: 16px;
+        grid-template-columns: 38% 1fr;
+        gap: 14px;
         align-items: stretch;
         width: 100%;
     }
-    #ht-earnings-pane {
+
+    /* CHARTS SECTION: Bar Chart & TradingView Stock Chart below Earnings Tables */
+    #ht-charts-section {
         display: flex;
         flex-direction: column;
-        gap: 12px;
+        gap: 14px;
+        width: 100%;
     }
     
     /* EPS & Sales Bar Chart Visualizer */
@@ -458,11 +513,11 @@ const CSS = (showChart = true, show_earnings_surprise = false) => `
     .ht-bars-body {
         display: grid;
         grid-template-columns: 1fr 1fr;
-        gap: 12px;
+        gap: 16px;
     }
     .ht-bar-chart-half {
         width: 100%;
-        height: 130px;
+        height: 155px;
     }
     
     /* Tables in Main Section */
@@ -640,12 +695,15 @@ const CSS = (showChart = true, show_earnings_surprise = false) => `
     }
 
     /* Responsive Collapsing */
-    @media (max-width: 1080px) {
-        #ht-overview-grid {
+    @media (max-width: 960px) {
+        #ht-earnings-tables-grid {
             grid-template-columns: 1fr !important;
         }
-        #ht-main-grid {
+        .ht-bars-body {
             grid-template-columns: 1fr !important;
+        }
+        .ht-prof-grid {
+            grid-template-columns: repeat(2, 1fr) !important;
         }
         #ht-tv-pane {
             min-height: 480px;
@@ -659,29 +717,32 @@ const CSS = (showChart = true, show_earnings_surprise = false) => `
 
 const HTML_EARNINGS_ONLY = (theme = "dark") => `
 <div id="ht-root-container" class="ht-dark-theme">
-    <div id="ht-main-grid">
-        <div id="ht-earnings-pane">
-            <div id="ht-bars-card" class="ht-card">
-                <div class="ht-bars-header">
-                    <span class="ht-bars-title-left">EPS</span>
-                    <div class="ht-bars-tabs">
-                        <button class="ht-bar-tab active" data-bartab="quarterly">Quarterly</button>
-                        <button class="ht-bar-tab" data-bartab="annual">Annual</button>
-                    </div>
-                    <span class="ht-bars-title-right">Sales ($M)</span>
+    <!-- Fiscal Year & Quarter Tables -->
+    <div id="ht-earnings-tables-grid">
+        <div id="ht-fiscal-year-card" class="ht-card">
+            <div class="ht-card-title"><span>FISCAL YEAR</span></div>
+            <div id="ht-earnings-yearly"><span class="ht-loadingmsg">Waiting for earnings data</span></div>
+        </div>
+        <div id="ht-quarterly-card" class="ht-card">
+            <div class="ht-card-title"><span>QUARTER</span></div>
+            <div id="ht-earnings-quarterly"><span class="ht-loadingmsg">Waiting for earnings data</span></div>
+        </div>
+    </div>
+
+    <!-- Bar Chart & Stock Chart Below -->
+    <div id="ht-charts-section">
+        <div id="ht-bars-card" class="ht-card">
+            <div class="ht-bars-header">
+                <span class="ht-bars-title-left">EPS</span>
+                <div class="ht-bars-tabs">
+                    <button class="ht-bar-tab active" data-bartab="quarterly">Quarterly</button>
+                    <button class="ht-bar-tab" data-bartab="annual">Annual</button>
                 </div>
-                <div class="ht-bars-body">
-                    <div id="ht-eps-bars-container" class="ht-bar-chart-half"></div>
-                    <div id="ht-sales-bars-container" class="ht-bar-chart-half"></div>
-                </div>
+                <span class="ht-bars-title-right">Sales ($M)</span>
             </div>
-            <div id="ht-fiscal-year-card" class="ht-card">
-                <div class="ht-card-title"><span>FISCAL YEAR</span></div>
-                <div id="ht-earnings-yearly"><span class="ht-loadingmsg">Waiting for earnings data</span></div>
-            </div>
-            <div id="ht-quarterly-card" class="ht-card">
-                <div class="ht-card-title"><span>QUARTER</span></div>
-                <div id="ht-earnings-quarterly"><span class="ht-loadingmsg">Waiting for earnings data</span></div>
+            <div class="ht-bars-body">
+                <div id="ht-eps-bars-container" class="ht-bar-chart-half"></div>
+                <div id="ht-sales-bars-container" class="ht-bar-chart-half"></div>
             </div>
         </div>
         <div id="ht-tv-pane" class="ht-card">
@@ -706,134 +767,90 @@ const HTML_EARNINGS_ONLY = (theme = "dark") => `
 
 const HTML = (theme = "dark", showChart = true, show_earnings_surprise = false, chartType = CHART_TYPE.TRADINGVIEW) => `
 <div id="ht-root-container" class="ht-dark-theme">
-    <!-- TOP SECTION: Profile & Research (Image 1) -->
-    <div id="ht-overview-grid">
-        <!-- Left Card: Company Profile & Core Metrics -->
-        <div id="ht-profile-card" class="ht-card">
-            <div id="ht-profile-header">
-                <div id="ht-profile-title-row">
-                    <div id="ht-company-title">
-                        <span id="ht-ticker-badge">-</span>
-                        <span id="ht-company-name">Loading...</span>
-                    </div>
-                    <div id="ht-price-box">
-                        <span id="ht-current-price">-</span>
-                        <span id="ht-price-change">-</span>
-                    </div>
+    <!-- SECTION 1 (TOP): Company Profile, Description & Key Metrics -->
+    <div id="ht-profile-card" class="ht-card">
+        <div id="ht-profile-header">
+            <div id="ht-profile-title-row">
+                <div id="ht-company-title">
+                    <span id="ht-ticker-badge">-</span>
+                    <span id="ht-company-name">Loading...</span>
                 </div>
-                <div id="ht-tag-pills"></div>
-                <div id="ht-sector-line">-</div>
-                <div id="ht-description-box">
-                    <p id="ht-description"></p>
-                    <span id="ht-desc-toggle" title="Expand description">▾</span>
+                <div id="ht-price-box">
+                    <span id="ht-current-price">-</span>
+                    <span id="ht-price-change">-</span>
                 </div>
             </div>
-            <!-- 3-Column Key Metrics Grid -->
-            <div id="ht-metrics-grid">
-                <div class="ht-metric-col">
-                    <div class="ht-metric-row"><span class="ht-m-label">EARNINGS</span><span class="ht-m-val" id="ht-m-earnings">-</span></div>
-                    <div class="ht-metric-row"><span class="ht-m-label">ADR%</span><span class="ht-m-val" id="ht-m-adr">-</span></div>
-                    <div class="ht-metric-row"><span class="ht-m-label">ATR</span><span class="ht-m-val" id="ht-m-atr">-</span></div>
-                    <div class="ht-metric-row"><span class="ht-m-label">50/200D</span><span class="ht-m-val" id="ht-m-sma">-</span></div>
-                    <div class="ht-metric-row"><span class="ht-m-label">1M / 3M</span><span class="ht-m-val" id="ht-m-perf">-</span></div>
-                </div>
-                <div class="ht-metric-col">
-                    <div class="ht-metric-row"><span class="ht-m-label">RVOL</span><span class="ht-m-val" id="ht-m-relvol">-</span></div>
-                    <div class="ht-metric-row"><span class="ht-m-label">VOL</span><span class="ht-m-val" id="ht-m-vol">-</span></div>
-                    <div class="ht-metric-row"><span class="ht-m-label">AVG VOL</span><span class="ht-m-val" id="ht-m-avgvol">-</span></div>
-                    <div class="ht-metric-row"><span class="ht-m-label">52W RANGE</span><span class="ht-m-val" id="ht-m-52w">-</span></div>
-                    <div class="ht-metric-row"><span class="ht-m-label">MKT CAP</span><span class="ht-m-val" id="ht-m-mktcap">-</span></div>
-                </div>
-                <div class="ht-metric-col">
-                    <div class="ht-metric-row"><span class="ht-m-label">FLOAT</span><span class="ht-m-val" id="ht-m-float">-</span></div>
-                    <div class="ht-metric-row"><span class="ht-m-label">SHORT</span><span class="ht-m-val" id="ht-m-short">-</span></div>
-                    <div class="ht-metric-row"><span class="ht-m-label">DTC</span><span class="ht-m-val" id="ht-m-dtc">-</span></div>
-                    <div class="ht-metric-row"><span class="ht-m-label">P/E</span><span class="ht-m-val" id="ht-m-pe">-</span></div>
-                    <div class="ht-metric-row"><span class="ht-m-label">P/S</span><span class="ht-m-val" id="ht-m-ps">-</span></div>
-                </div>
+            <div id="ht-tag-pills"></div>
+            <div id="ht-sector-line">-</div>
+            <div id="ht-description-box">
+                <p id="ht-description"></p>
+                <span id="ht-desc-toggle" title="Expand description">▾</span>
             </div>
         </div>
-
-        <!-- Right Card: Tabbed Deep-Dive Area -->
-        <div id="ht-deepdive-card" class="ht-card">
-            <div class="ht-tabs-header">
-                <button class="ht-tab-btn active" data-tab="profitability">Profitability</button>
-                <button class="ht-tab-btn" data-tab="insiders">Insiders</button>
-                <button class="ht-tab-btn" data-tab="news">News</button>
-                <button class="ht-tab-btn" data-tab="institutions">Institutions</button>
+        <!-- 3-Column Key Metrics Grid -->
+        <div id="ht-metrics-grid">
+            <div class="ht-metric-col">
+                <div class="ht-metric-row"><span class="ht-m-label">EARNINGS</span><span class="ht-m-val" id="ht-m-earnings">-</span></div>
+                <div class="ht-metric-row"><span class="ht-m-label">ADR%</span><span class="ht-m-val" id="ht-m-adr">-</span></div>
+                <div class="ht-metric-row"><span class="ht-m-label">ATR</span><span class="ht-m-val" id="ht-m-atr">-</span></div>
+                <div class="ht-metric-row"><span class="ht-m-label">50/200D</span><span class="ht-m-val" id="ht-m-sma">-</span></div>
+                <div class="ht-metric-row"><span class="ht-m-label">1M / 3M</span><span class="ht-m-val" id="ht-m-perf">-</span></div>
             </div>
-            <div class="ht-tab-content" id="ht-tab-profitability">
-                <div class="ht-prof-grid">
-                    <div class="ht-prof-box"><span class="ht-prof-label">GROSS MARGIN</span><span class="ht-prof-val" id="ht-prof-gross">-</span><span class="ht-badge strong">Strong</span></div>
-                    <div class="ht-prof-box"><span class="ht-prof-label">OPER. MARGIN</span><span class="ht-prof-val" id="ht-prof-oper">-</span><span class="ht-badge strong">Strong</span></div>
-                    <div class="ht-prof-box"><span class="ht-prof-label">NET MARGIN</span><span class="ht-prof-val" id="ht-prof-net">-</span><span class="ht-badge strong">Strong</span></div>
-                    <div class="ht-prof-box"><span class="ht-prof-label">ROE</span><span class="ht-prof-val" id="ht-prof-roe">-</span><span class="ht-badge strong">Strong</span></div>
-                    <div class="ht-prof-box"><span class="ht-prof-label">ROA</span><span class="ht-prof-val" id="ht-prof-roa">-</span><span class="ht-badge fair">Fair</span></div>
-                    <div class="ht-prof-box"><span class="ht-prof-label">P/S RATIO</span><span class="ht-prof-val" id="ht-prof-ps">-</span><span class="ht-badge fair">Fair</span></div>
-                </div>
-                <div class="ht-prof-bottom-bar">
-                    <span>ROI: <b id="ht-prof-roi">-</b></span>
-                    <span>FWD P/E: <b id="ht-prof-fwdpe">-</b></span>
-                    <span>SHORT RATIO: <b id="ht-prof-dtc">-</b></span>
-                    <span>INST OWN: <b id="ht-prof-instown">-</b></span>
-                </div>
+            <div class="ht-metric-col">
+                <div class="ht-metric-row"><span class="ht-m-label">RVOL</span><span class="ht-m-val" id="ht-m-relvol">-</span></div>
+                <div class="ht-metric-row"><span class="ht-m-label">VOL</span><span class="ht-m-val" id="ht-m-vol">-</span></div>
+                <div class="ht-metric-row"><span class="ht-m-label">AVG VOL</span><span class="ht-m-val" id="ht-m-avgvol">-</span></div>
+                <div class="ht-metric-row"><span class="ht-m-label">52W RANGE</span><span class="ht-m-val" id="ht-m-52w">-</span></div>
+                <div class="ht-metric-row"><span class="ht-m-label">MKT CAP</span><span class="ht-m-val" id="ht-m-mktcap">-</span></div>
             </div>
-            <div class="ht-tab-content" id="ht-tab-insiders" style="display: none;">
-                <div id="ht-insiders-cell"><span class="ht-loadingmsg">Waiting for insider data</span></div>
-            </div>
-            <div class="ht-tab-content" id="ht-tab-news" style="display: none;">
-                <div id="ht-news-cell"><span class="ht-loadingmsg">Waiting for news</span></div>
-            </div>
-            <div class="ht-tab-content" id="ht-tab-institutions" style="display: none;">
-                <div id="ht-institutions-cell">
-                    <div class="ht-inst-row"><span>Institutional Ownership</span><b id="ht-inst-own-val">-</b></div>
-                    <div class="ht-inst-row"><span>Institutional Transactions (3Mo)</span><b id="ht-inst-trans-val">-</b></div>
-                    <div class="ht-inst-row"><span>Shares Float</span><b id="ht-inst-float-val">-</b></div>
-                    <div class="ht-inst-row"><span>Short Float %</span><b id="ht-inst-short-val">-</b></div>
-                    <div class="ht-inst-row"><span>Days To Cover</span><b id="ht-inst-dtc-val">-</b></div>
-                </div>
+            <div class="ht-metric-col">
+                <div class="ht-metric-row"><span class="ht-m-label">FLOAT</span><span class="ht-m-val" id="ht-m-float">-</span></div>
+                <div class="ht-metric-row"><span class="ht-m-label">SHORT</span><span class="ht-m-val" id="ht-m-short">-</span></div>
+                <div class="ht-metric-row"><span class="ht-m-label">DTC</span><span class="ht-m-val" id="ht-m-dtc">-</span></div>
+                <div class="ht-metric-row"><span class="ht-m-label">P/E</span><span class="ht-m-val" id="ht-m-pe">-</span></div>
+                <div class="ht-metric-row"><span class="ht-m-label">P/S</span><span class="ht-m-val" id="ht-m-ps">-</span></div>
             </div>
         </div>
     </div>
 
-    <!-- MAIN 2-COLUMN SECTION: Earnings on Left, TradingView on Right (Image 0) -->
-    <div id="ht-main-grid">
-        <!-- Left Column: Bar Charts + Annual Table + Quarterly Table -->
-        <div id="ht-earnings-pane">
-            <!-- EPS & Sales Bar Chart Visualizer -->
-            <div id="ht-bars-card" class="ht-card">
-                <div class="ht-bars-header">
-                    <span class="ht-bars-title-left">EPS</span>
-                    <div class="ht-bars-tabs">
-                        <button class="ht-bar-tab active" data-bartab="quarterly">Quarterly</button>
-                        <button class="ht-bar-tab" data-bartab="annual">Annual</button>
-                    </div>
-                    <span class="ht-bars-title-right">Sales ($M)</span>
-                </div>
-                <div class="ht-bars-body">
-                    <div id="ht-eps-bars-container" class="ht-bar-chart-half"></div>
-                    <div id="ht-sales-bars-container" class="ht-bar-chart-half"></div>
-                </div>
+    <!-- SECTION 2: Fiscal Year & Quarter Tables Directly Below Description & Key Metrics -->
+    <div id="ht-earnings-tables-grid">
+        <!-- Fiscal Year Table -->
+        <div id="ht-fiscal-year-card" class="ht-card">
+            <div class="ht-card-title">
+                <span>FISCAL YEAR</span>
             </div>
+            <div id="ht-earnings-yearly"><span class="ht-loadingmsg">Waiting for earnings data</span></div>
+        </div>
 
-            <!-- Fiscal Year Table -->
-            <div id="ht-fiscal-year-card" class="ht-card">
-                <div class="ht-card-title">
-                    <span>FISCAL YEAR</span>
-                </div>
-                <div id="ht-earnings-yearly"><span class="ht-loadingmsg">Waiting for earnings data</span></div>
+        <!-- Quarterly Table -->
+        <div id="ht-quarterly-card" class="ht-card">
+            <div class="ht-card-title">
+                <span>QUARTER</span>
             </div>
+            <div id="ht-earnings-quarterly"><span class="ht-loadingmsg">Waiting for earnings data</span></div>
+        </div>
+    </div>
 
-            <!-- Quarterly Table -->
-            <div id="ht-quarterly-card" class="ht-card">
-                <div class="ht-card-title">
-                    <span>QUARTER</span>
+    <!-- SECTION 3: EPS/Sales Bar Chart & TradingView Stock Chart Below -->
+    <div id="ht-charts-section">
+        <!-- EPS & Sales Bar Chart Visualizer -->
+        <div id="ht-bars-card" class="ht-card">
+            <div class="ht-bars-header">
+                <span class="ht-bars-title-left">EPS</span>
+                <div class="ht-bars-tabs">
+                    <button class="ht-bar-tab active" data-bartab="quarterly">Quarterly</button>
+                    <button class="ht-bar-tab" data-bartab="annual">Annual</button>
                 </div>
-                <div id="ht-earnings-quarterly"><span class="ht-loadingmsg">Waiting for earnings data</span></div>
+                <span class="ht-bars-title-right">Sales ($M)</span>
+            </div>
+            <div class="ht-bars-body">
+                <div id="ht-eps-bars-container" class="ht-bar-chart-half"></div>
+                <div id="ht-sales-bars-container" class="ht-bar-chart-half"></div>
             </div>
         </div>
 
-        <!-- Right Column: TradingView Interactive Candlestick Chart -->
+        <!-- TradingView Interactive Candlestick Chart -->
         <div id="ht-tv-pane" class="ht-card">
             <div class="ht-tv-header">
                 <div class="ht-tv-tf-btns">
@@ -848,6 +865,47 @@ const HTML = (theme = "dark", showChart = true, show_earnings_surprise = false, 
             </div>
             <div id="ht-tv-iframe-wrapper">
                 <div style="display:flex;align-items:center;justify-content:center;height:100%;color:#64748b;">Loading TradingView Chart...</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- SECTION 4 (BOTTOM): Profitability, Insiders, News & Institutions -->
+    <div id="ht-deepdive-card" class="ht-card">
+        <div class="ht-tabs-header">
+            <button class="ht-tab-btn active" data-tab="profitability">Profitability</button>
+            <button class="ht-tab-btn" data-tab="insiders">Insiders</button>
+            <button class="ht-tab-btn" data-tab="news">News</button>
+            <button class="ht-tab-btn" data-tab="institutions">Institutions</button>
+        </div>
+        <div class="ht-tab-content" id="ht-tab-profitability">
+            <div class="ht-prof-grid">
+                <div class="ht-prof-box"><span class="ht-prof-label">GROSS MARGIN</span><span class="ht-prof-val" id="ht-prof-gross">-</span><span class="ht-badge strong">Strong</span></div>
+                <div class="ht-prof-box"><span class="ht-prof-label">OPER. MARGIN</span><span class="ht-prof-val" id="ht-prof-oper">-</span><span class="ht-badge strong">Strong</span></div>
+                <div class="ht-prof-box"><span class="ht-prof-label">NET MARGIN</span><span class="ht-prof-val" id="ht-prof-net">-</span><span class="ht-badge strong">Strong</span></div>
+                <div class="ht-prof-box"><span class="ht-prof-label">ROE</span><span class="ht-prof-val" id="ht-prof-roe">-</span><span class="ht-badge strong">Strong</span></div>
+                <div class="ht-prof-box"><span class="ht-prof-label">ROA</span><span class="ht-prof-val" id="ht-prof-roa">-</span><span class="ht-badge fair">Fair</span></div>
+                <div class="ht-prof-box"><span class="ht-prof-label">P/S RATIO</span><span class="ht-prof-val" id="ht-prof-ps">-</span><span class="ht-badge fair">Fair</span></div>
+            </div>
+            <div class="ht-prof-bottom-bar">
+                <span>ROI: <b id="ht-prof-roi">-</b></span>
+                <span>FWD P/E: <b id="ht-prof-fwdpe">-</b></span>
+                <span>SHORT RATIO: <b id="ht-prof-dtc">-</b></span>
+                <span>INST OWN: <b id="ht-prof-instown">-</b></span>
+            </div>
+        </div>
+        <div class="ht-tab-content" id="ht-tab-insiders" style="display: none;">
+            <div id="ht-insiders-cell"><span class="ht-loadingmsg">Waiting for insider data</span></div>
+        </div>
+        <div class="ht-tab-content" id="ht-tab-news" style="display: none;">
+            <div id="ht-news-cell"><span class="ht-loadingmsg">Waiting for news</span></div>
+        </div>
+        <div class="ht-tab-content" id="ht-tab-institutions" style="display: none;">
+            <div id="ht-institutions-cell">
+                <div class="ht-inst-row"><span>Institutional Ownership</span><b id="ht-inst-own-val">-</b></div>
+                <div class="ht-inst-row"><span>Institutional Transactions (3Mo)</span><b id="ht-inst-trans-val">-</b></div>
+                <div class="ht-inst-row"><span>Shares Float</span><b id="ht-inst-float-val">-</b></div>
+                <div class="ht-inst-row"><span>Short Float %</span><b id="ht-inst-short-val">-</b></div>
+                <div class="ht-inst-row"><span>Days To Cover</span><b id="ht-inst-dtc-val">-</b></div>
             </div>
         </div>
     </div>
